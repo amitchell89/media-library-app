@@ -41,6 +41,7 @@ yarn-error.log*
 # cloudflare
 .wrangler/
 .open-next/
+.dev.vars
 
 # export/working CSVs
 *.csv

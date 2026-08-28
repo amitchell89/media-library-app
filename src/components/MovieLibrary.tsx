@@ -5,7 +5,7 @@ import { MovieCard } from "./MovieCard";
 import { MovieRow } from "./MovieRow";
 import { SearchBar } from "./SearchBar";
 import type { Movie } from "@/db/schema";
-import { Film, Package, LayoutGrid, List } from "lucide-react";
+import { Film, LayoutGrid, List } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 interface Stats {
@@ -67,11 +67,6 @@ export function MovieLibrary() {
     [stats]
   );
 
-  const ownedCount = useMemo(() => {
-    if (!stats) return 0;
-    return stats.byStatus.find((s) => s.status === "owned")?.count || 0;
-  }, [stats]);
-
   const handleStatusChange = useCallback(async (movieId: number, newStatus: string) => {
     await fetch(`/api/movies/${movieId}`, {
       method: "PATCH",
@@ -85,31 +80,6 @@ export function MovieLibrary() {
 
   return (
     <div className="space-y-6">
-      {stats && (
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-          <StatCard
-            label="Owned"
-            value={ownedCount}
-            icon={<Package className="w-5 h-5 text-emerald-500" />}
-          />
-          <StatCard
-            label="4K Titles"
-            value={stats.byMedium.find((m) => m.medium === "4K")?.count || 0}
-            icon={<span className="text-lg">✨</span>}
-          />
-          <StatCard
-            label="Blu-ray"
-            value={stats.byMedium.find((m) => m.medium === "Blu-ray")?.count || 0}
-            icon={<span className="text-lg">💿</span>}
-          />
-          <StatCard
-            label="Total Tracked"
-            value={stats.total}
-            icon={<Film className="w-5 h-5 text-zinc-500" />}
-          />
-        </div>
-      )}
-
       <SearchBar
         value={search}
         onChange={setSearch}
@@ -217,27 +187,5 @@ function GenrePill({ label, active, onClick }: { label: string; active: boolean;
     >
       {label}
     </button>
-  );
-}
-
-function StatCard({
-  label,
-  value,
-  icon,
-}: {
-  label: string;
-  value: number;
-  icon: React.ReactNode;
-}) {
-  return (
-    <div className="flex items-center gap-3 p-3 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900">
-      {icon}
-      <div>
-        <div className="text-xl font-bold text-zinc-900 dark:text-zinc-100">
-          {value}
-        </div>
-        <div className="text-xs text-zinc-500 dark:text-zinc-400">{label}</div>
-      </div>
-    </div>
   );
 }

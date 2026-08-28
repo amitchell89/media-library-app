@@ -8,6 +8,8 @@
     "start": "next start",
     "lint": "eslint",
     "deploy": "npx @opennextjs/cloudflare build && wrangler deploy",
+    "db:local": "for f in migrations/*.sql; do npx wrangler d1 execute reel-shelf-db --local --file \"$f\" || exit 1; done",
+    "db:local:reset": "rm -rf .wrangler/state/v3/d1 && npm run db:local",
     "db:generate-seed": "npx tsx src/db/generate-seed-sql.ts",
     "db:export": "curl -s http://localhost:3000/api/movies/export > reel-shelf-export.json && echo 'Exported to reel-shelf-export.json'",
     "db:export:csv": "curl -s http://localhost:3000/api/movies/export?format=csv > reel-shelf-export.csv && echo 'Exported to reel-shelf-export.csv'"
