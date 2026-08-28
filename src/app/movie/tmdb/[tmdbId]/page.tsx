@@ -12,6 +12,7 @@ import {
   Plus,
   Check,
   ExternalLink,
+  Package,
 } from "lucide-react";
 import Link from "next/link";
 import { cn } from "@/lib/utils";
@@ -44,6 +45,7 @@ export default function TmdbMovieDetail() {
   const [hoverRating, setHoverRating] = useState(0);
   const [watchLogged, setWatchLogged] = useState(false);
   const [addingToWishlist, setAddingToWishlist] = useState(false);
+  const [addingAsOwned, setAddingAsOwned] = useState(false);
 
   useEffect(() => {
     fetch(`/api/tmdb/movie/${params.tmdbId}`)
@@ -100,9 +102,32 @@ export default function TmdbMovieDetail() {
     });
     if (res.ok) {
       const created = (await res.json()) as { id: number };
-      setMovie({ ...movie, inLibrary: { id: created.id, status: "wishlist" } });
+      router.push(`/movie/${created.id}`);
     }
     setAddingToWishlist(false);
+  };
+
+  const handleAddAsOwned = async () => {
+    setAddingAsOwned(true);
+    const res = await fetch("/api/movies", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        title: movie.title,
+        year: movie.year,
+        director: movie.director,
+        leadActors: movie.cast.join(", "),
+        genre: movie.genres[0] || null,
+        posterUrl: movie.posterUrl,
+        tmdbId: movie.tmdbId,
+        status: "owned",
+      }),
+    });
+    if (res.ok) {
+      const created = (await res.json()) as { id: number };
+      router.push(`/movie/${created.id}`);
+    }
+    setAddingAsOwned(false);
   };
 
   const formatRuntime = (mins: number) => {
@@ -237,14 +262,24 @@ export default function TmdbMovieDetail() {
               </span>
             )}
             {!movie.inLibrary && (
-              <button
-                onClick={handleAddToWishlist}
-                disabled={addingToWishlist}
-                className="inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-zinc-200 dark:border-zinc-700 text-zinc-700 dark:text-zinc-300 font-medium hover:bg-zinc-50 dark:hover:bg-zinc-800 transition-colors disabled:opacity-50"
-              >
-                <Plus className="w-4 h-4" />
-                {addingToWishlist ? "Adding..." : "Add to Wishlist"}
-              </button>
+              <>
+                <button
+                  onClick={handleAddAsOwned}
+                  disabled={addingAsOwned}
+                  className="inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-emerald-300 dark:border-emerald-700 text-emerald-700 dark:text-emerald-400 font-medium hover:bg-emerald-50 dark:hover:bg-emerald-900/30 transition-colors disabled:opacity-50"
+                >
+                  <Package className="w-4 h-4" />
+                  {addingAsOwned ? "Adding..." : "Bought"}
+                </button>
+                <button
+                  onClick={handleAddToWishlist}
+                  disabled={addingToWishlist}
+                  className="inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-zinc-200 dark:border-zinc-700 text-zinc-700 dark:text-zinc-300 font-medium hover:bg-zinc-50 dark:hover:bg-zinc-800 transition-colors disabled:opacity-50"
+                >
+                  <Plus className="w-4 h-4" />
+                  {addingToWishlist ? "Adding..." : "Wishlist"}
+                </button>
+              </>
             )}
           </div>
 

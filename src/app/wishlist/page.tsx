@@ -5,7 +5,7 @@ import { Film, GripVertical, ChevronDown, ChevronRight } from "lucide-react";
 import { cn } from "@/lib/utils";
 import Link from "next/link";
 import type { Movie } from "@/db/schema";
-import { priorityConfig, priorities, formats } from "@/components/MovieCard";
+import { priorityConfig, priorities, formats, genreColors } from "@/components/MovieCard";
 
 const categoryMeta: Record<string, { color: string; bg: string; badge: string }> = {
   "Buy Next": { color: "border-blue-500", bg: "bg-blue-500/5", badge: "bg-blue-500/15 text-blue-700 dark:text-blue-400" },
@@ -149,6 +149,17 @@ export default function WishlistPage() {
     );
   };
 
+  const handleBinderSavePlaceChange = async (movieId: number, checked: boolean) => {
+    setMovies((prev) =>
+      prev.map((m) => (m.id === movieId ? { ...m, binderSavePlace: checked } : m))
+    );
+    await fetch(`/api/movies/${movieId}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ binderSavePlace: checked }),
+    });
+  };
+
   if (loading) {
     return (
       <div className="flex items-center justify-center py-24">
@@ -222,6 +233,7 @@ export default function WishlistPage() {
                           onPriorityChange={handlePriorityChange}
                           onMarkOwned={handleMarkOwned}
                           onPreferredFormatChange={handlePreferredFormatChange}
+                          onBinderSavePlaceChange={handleBinderSavePlaceChange}
                           dimmed
                         />
                       ))}
@@ -274,6 +286,7 @@ export default function WishlistPage() {
                       onPriorityChange={handlePriorityChange}
                       onMarkOwned={handleMarkOwned}
                       onPreferredFormatChange={handlePreferredFormatChange}
+                          onBinderSavePlaceChange={handleBinderSavePlaceChange}
                     />
                   ))}
                 </div>
@@ -298,6 +311,7 @@ function WishlistItem({
   onPriorityChange,
   onMarkOwned,
   onPreferredFormatChange,
+  onBinderSavePlaceChange,
   dimmed,
 }: {
   movie: Movie;
@@ -311,6 +325,7 @@ function WishlistItem({
   onPriorityChange: (id: number, priority: string) => void;
   onMarkOwned: (id: number) => void;
   onPreferredFormatChange: (id: number, format: string | null) => void;
+  onBinderSavePlaceChange: (id: number, checked: boolean) => void;
   dimmed?: boolean;
 }) {
   return (
@@ -353,24 +368,11 @@ function WishlistItem({
         </span>
       </Link>
 
-      <span className="hidden sm:block text-xs text-zinc-500 dark:text-zinc-400 w-20 truncate">
-        {movie.genre || "—"}
-      </span>
-
-      <select
-        value={movie.preferredFormat || ""}
-        onChange={(e) => {
-          e.stopPropagation();
-          onPreferredFormatChange(movie.id, e.target.value || null);
-        }}
-        onClick={(e) => e.stopPropagation()}
-        className="hidden sm:block w-20 px-1.5 py-1 rounded border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-[11px] font-medium focus:outline-none focus:ring-2 focus:ring-blue-500/40"
-      >
-        <option value="">Format</option>
-        {formats.map((f) => (
-          <option key={f} value={f}>{f}</option>
-        ))}
-      </select>
+      {movie.genre && (
+        <span className={cn("hidden sm:block px-2 py-0.5 rounded-full text-[10px] font-medium whitespace-nowrap", genreColors[movie.genre] || "bg-zinc-100 text-zinc-600")}>
+          {movie.genre}
+        </span>
+      )}
 
       <select
         value={movie.wishlistPriority || "Medium"}
@@ -393,6 +395,38 @@ function WishlistItem({
         ))}
         <option value="__owned__">Mark Owned</option>
       </select>
+
+      <select
+        value={movie.preferredFormat || ""}
+        onChange={(e) => {
+          e.stopPropagation();
+          onPreferredFormatChange(movie.id, e.target.value || null);
+        }}
+        onClick={(e) => e.stopPropagation()}
+        className="hidden sm:block w-20 px-1.5 py-1 rounded border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-[11px] font-medium focus:outline-none focus:ring-2 focus:ring-blue-500/40"
+      >
+        <option value="">Format</option>
+        {formats.map((f) => (
+          <option key={f} value={f}>{f}</option>
+        ))}
+      </select>
+
+      <label
+        className="hidden sm:flex items-center gap-1.5 cursor-pointer"
+        title="Save place in binder"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <input
+          type="checkbox"
+          checked={!!movie.binderSavePlace}
+          onChange={(e) => {
+            e.stopPropagation();
+            onBinderSavePlaceChange(movie.id, e.target.checked);
+          }}
+          className="w-3.5 h-3.5 rounded border-zinc-300 dark:border-zinc-600 text-blue-500 focus:ring-blue-500/40"
+        />
+        <span className="text-[10px] text-zinc-400 dark:text-zinc-500 whitespace-nowrap">Binder</span>
+      </label>
     </div>
   );
 }

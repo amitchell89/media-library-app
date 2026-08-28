@@ -25,6 +25,7 @@ export const movies = sqliteTable("movies", {
   wishlistRank: integer("wishlist_rank"),
   wishlistPriority: text("wishlist_priority"),
   preferredFormat: text("preferred_format"),
+  binderSavePlace: integer("binder_save_place", { mode: "boolean" }).default(false),
   createdAt: text("created_at").default(sql`(datetime('now'))`),
   updatedAt: text("updated_at").default(sql`(datetime('now'))`),
 });
