@@ -5,6 +5,7 @@ import { cn } from "@/lib/utils";
 import { Film } from "lucide-react";
 import Link from "next/link";
 import type { Movie, Binder } from "@/db/schema";
+import { SECTION_LABELS } from "@/lib/binder-config";
 
 /**
  * Physical binder geometry. Each binder holds 224 discs split into two
@@ -73,24 +74,24 @@ const CATEGORY_ORDER: Record<number, string[]> = {
   1: [
     "Quentin Tarantino", "Martin Scorsese", "Stanley Kubrick", "Christopher Nolan", "Steven Spielberg", "Tim Burton",
     "Star Wars", "Alien Universe", "Jurassic Park", "Planet of the Apes", "Back to the Future", "Star Trek",
-    "80s & 90s Sci-Fi", "Mindfuck", "Modern Sci-Fi", "TNT Drama",
-    "Harry Potter", "Lord of the Rings", "Fantasy", "Family Classic",
-    "Modern Horror", "Premium Horror", "Big Crime", "Cinema Classic", "Classic Horror", "Zombies", "Creature Horror", "Cult Horror",
-    "Nicholas Cage",
+    "80s & 90s Sci-Fi", "Mindfuck", "Modern Sci-Fi",
+    "Harry Potter", "Lord of the Rings", "Fantasy",
+    "Modern Horror", "Premium Horror", "Classic Horror", "Zombies", "Creature Horror", "Cult Horror",
   ],
   2: [
-    "Will Ferrell", "2000s Comedy", "90s Comedy", "80s Comedy", "Ghostbusters", "Eighties Classics", "Tim Burton",
+    "Will Ferrell", "2000s Comedy", "90s Comedy", "80s Comedy", "Ghostbusters",
     "Kevin Smith", "Christopher Guest", "Wes Anderson",
-    "Music", "Nicholas Cage", "Georgia", "Dark Comedy", "Mindfuck", "Classic Comedy",
+    "Georgia", "Dark Comedy", "Mindfuck", "Classic Comedy",
     "Disney", "Other Animation",
   ],
   3: [
-    "Batman", "Superhero", "Indiana Jones", "Rocky", "John Wick", "James Bond",
+    "Batman", "Superhero", "Spider-Man", "Indiana Jones", "Rocky", "John Wick", "James Bond",
+    "Mission: Impossible", "Pirates of the Caribbean", "Top Gun",
     "Kung Fu", "Western", "80s & 90s Action", "Modern Action", "Nicholas Cage",
-    "David Fincher", "Big Crime", "Financial Movie", "Cinema Classic",
-    "TNT Drama", "Paul Thomas Anderson", "Modern Drama", "Mindfuck", "Eighties Classics", "Sports Drama",
+    "Godfather", "Ocean's", "David Fincher", "Big Crime", "Financial Movie", "Cinema Classic",
+    "TNT Drama", "Paul Thomas Anderson", "Modern Drama", "Mindfuck",
     "Patriots", "War",
-    "Music", "Documentary",
+    "Specialty",
   ],
 };
 
@@ -98,6 +99,8 @@ const FRANCHISE_CLUSTERS = new Set([
   "Star Wars", "Alien Universe", "Jurassic Park", "Planet of the Apes",
   "Back to the Future", "Star Trek", "Harry Potter", "Lord of the Rings",
   "Batman", "Indiana Jones", "Rocky", "John Wick", "James Bond", "Ghostbusters",
+  "Mission: Impossible", "Pirates of the Caribbean", "Spider-Man", "Top Gun",
+  "Godfather", "Ocean's",
 ]);
 
 function sortMoviesInCluster(movies: Movie[], isFranchise: boolean): Movie[] {
@@ -110,6 +113,42 @@ function sortMoviesInCluster(movies: Movie[], isFranchise: boolean): Movie[] {
     if (a4k !== b4k) return a4k - b4k;
     return (a.year || 0) - (b.year || 0);
   });
+}
+
+/** Shift franchise clusters so they start at a page boundary when possible. */
+function alignFranchises(ordered: Movie[]): Movie[] {
+  const result = [...ordered];
+  let i = 0;
+
+  while (i < result.length) {
+    const cat = result[i].binderCategory || "Other";
+    if (!FRANCHISE_CLUSTERS.has(cat)) { i++; continue; }
+
+    let j = i;
+    while (j < result.length && (result[j].binderCategory || "Other") === cat) j++;
+    const size = j - i;
+
+    if (size <= 1) { i = j; continue; }
+
+    const posInPage = i % SLOTS_PER_PAGE;
+    if (posInPage === 0) { i = j; continue; }
+
+    const currentPages = Math.floor((j - 1) / SLOTS_PER_PAGE) - Math.floor(i / SLOTS_PER_PAGE) + 1;
+    const alignedPages = Math.ceil(size / SLOTS_PER_PAGE);
+
+    if (currentPages <= alignedPages || i < posInPage) { i = j; continue; }
+
+    const candidates = result.slice(i - posInPage, i);
+    if (candidates.every((m) => !FRANCHISE_CLUSTERS.has(m.binderCategory || "Other"))) {
+      const pulled = result.splice(i - posInPage, posInPage);
+      result.splice(i - posInPage + size, 0, ...pulled);
+      i = i - posInPage + size + posInPage;
+    } else {
+      i = j;
+    }
+  }
+
+  return result;
 }
 
 /** Groups by binder category and lays the clusters out in the curated order. */
@@ -137,7 +176,7 @@ function autoLayout(binderMovies: Movie[], binderId: number): Movie[] {
     }
   }
 
-  return ordered;
+  return alignFranchises(ordered);
 }
 
 /** Hand-placed discs come first, in slot order; the rest fall back to autoLayout. */
@@ -160,9 +199,11 @@ export default function BindersPage() {
   useEffect(() => {
     Promise.all([
       fetch("/api/movies?status=owned").then((r) => r.json() as Promise<Movie[]>),
+      fetch("/api/movies?status=wishlist").then((r) => r.json() as Promise<Movie[]>),
       fetch("/api/movies/stats").then((r) => r.json() as Promise<{ binders: Binder[] }>),
-    ]).then(([moviesData, statsData]) => {
-      setMovies(moviesData);
+    ]).then(([ownedData, wishlistData, statsData]) => {
+      const wishlistSaves = wishlistData.filter((m) => m.binderSavePlace && m.binderId);
+      setMovies([...ownedData, ...wishlistSaves]);
       setBinders(statsData.binders);
       setLoading(false);
     }).catch(() => {
@@ -310,13 +351,13 @@ export default function BindersPage() {
             <div className="flex items-center gap-3 pt-2">
               <div className={cn("h-px flex-1", colors.divider)} />
               <span className={cn("text-xs font-bold uppercase tracking-widest whitespace-nowrap", colors.accent)}>
-                Section {section + 1} &middot; pages {firstPage}–{firstPage + PAGES_PER_SECTION - 1} &middot;{" "}
+                {SECTION_LABELS[activeBinder]?.[section] || `Section ${section + 1}`} &middot; pages {firstPage}–{firstPage + PAGES_PER_SECTION - 1} &middot;{" "}
                 {sectionCount}/{SECTION_CAPACITY}
               </span>
               <div className={cn("h-px flex-1", colors.divider)} />
             </div>
 
-            <div className="grid gap-3 lg:grid-cols-2 xl:grid-cols-3">
+            <div className="grid gap-3 lg:grid-cols-2">
               {SPREADS.map((spread, i) => (
                 <BinderSpread
                   key={i}
@@ -440,6 +481,7 @@ function MovieSlot({
 }: { index: number; movie: Movie | undefined } & SlotHandlers) {
   const isDragging = dragIndex === index;
   const isDropTarget = dropIndex === index && dragIndex !== index;
+  const isWishlist = movie?.status === "wishlist";
 
   const dropProps = {
     onDragOver: (e: React.DragEvent) => {
@@ -478,13 +520,16 @@ function MovieSlot({
       onDragEnd={onDragEnd}
       {...dropProps}
       className={cn(
-        "group relative aspect-[2/3] rounded-lg overflow-hidden bg-zinc-100 dark:bg-zinc-800 border transition-all cursor-grab active:cursor-grabbing",
+        "group relative aspect-[2/3] rounded-lg overflow-hidden border transition-all cursor-grab active:cursor-grabbing",
         isDragging && "opacity-30",
+        isWishlist
+          ? "border-dashed border-blue-300 dark:border-blue-700 bg-blue-50 dark:bg-blue-950/30"
+          : "bg-zinc-100 dark:bg-zinc-800",
         isDropTarget
           ? "border-blue-400 ring-2 ring-blue-400/50"
-          : `border-zinc-200 dark:border-zinc-700 ${colors.hoverBorder}`
+          : !isWishlist && `border-zinc-200 dark:border-zinc-700 ${colors.hoverBorder}`
       )}
-      title={`Slot ${index + 1} — ${movie.title} (${movie.year})${movie.medium ? ` — ${movie.medium}` : ""}${movie.binderCategory ? ` — ${movie.binderCategory}` : ""}`}
+      title={`Slot ${index + 1} — ${movie.title} (${movie.year})${isWishlist ? " — Wishlist (saved spot)" : ""}${movie.medium ? ` — ${movie.medium}` : ""}${movie.binderCategory ? ` — ${movie.binderCategory}` : ""}`}
     >
       <Link href={`/movie/${movie.id}`} draggable={false} className="block w-full h-full">
         {movie.posterUrl ? (
@@ -492,13 +537,13 @@ function MovieSlot({
             src={movie.posterUrl}
             alt={movie.title}
             draggable={false}
-            className="w-full h-full object-cover"
+            className={cn("w-full h-full object-cover", isWishlist && "opacity-40 grayscale")}
             loading="lazy"
           />
         ) : (
           <div className="w-full h-full flex flex-col items-center justify-center gap-1 p-1">
-            <Film className="w-4 h-4 text-zinc-400" />
-            <span className="text-[8px] text-zinc-400 text-center leading-tight line-clamp-2">
+            <Film className={cn("w-4 h-4", isWishlist ? "text-blue-300 dark:text-blue-700" : "text-zinc-400")} />
+            <span className={cn("text-[8px] text-center leading-tight line-clamp-2", isWishlist ? "text-blue-400 dark:text-blue-600" : "text-zinc-400")}>
               {movie.title}
             </span>
           </div>
@@ -509,7 +554,13 @@ function MovieSlot({
         {index + 1}
       </span>
 
-      {movie.medium === "4K" && (
+      {isWishlist && (
+        <span className="absolute top-0.5 right-0.5 px-1 py-px rounded text-[7px] font-bold bg-blue-500 text-white leading-none">
+          WISH
+        </span>
+      )}
+
+      {!isWishlist && movie.medium === "4K" && (
         <span className="absolute top-0.5 right-0.5 px-1 py-px rounded text-[7px] font-bold bg-amber-400 text-amber-900 leading-none">
           4K
         </span>

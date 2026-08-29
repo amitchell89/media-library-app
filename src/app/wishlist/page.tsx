@@ -4,8 +4,9 @@ import { useState, useEffect, useCallback } from "react";
 import { Film, GripVertical, ChevronDown, ChevronRight } from "lucide-react";
 import { cn } from "@/lib/utils";
 import Link from "next/link";
-import type { Movie } from "@/db/schema";
+import type { Movie, Binder } from "@/db/schema";
 import { priorityConfig, priorities, formats, genreColors } from "@/components/MovieCard";
+import { autoAssignBinder } from "@/lib/binder-config";
 
 const categoryMeta: Record<string, { color: string; bg: string; badge: string }> = {
   "Buy Next": { color: "border-blue-500", bg: "bg-blue-500/5", badge: "bg-blue-500/15 text-blue-700 dark:text-blue-400" },
@@ -17,6 +18,7 @@ const categoryMeta: Record<string, { color: string; bg: string; badge: string }>
 
 export default function WishlistPage() {
   const [movies, setMovies] = useState<Movie[]>([]);
+  const [binders, setBinders] = useState<Binder[]>([]);
   const [loading, setLoading] = useState(true);
   const [dragItem, setDragItem] = useState<{ id: number; priority: string | null } | null>(null);
   const [dragOverId, setDragOverId] = useState<number | null>(null);
@@ -24,12 +26,14 @@ export default function WishlistPage() {
   const [skipCollapsed, setSkipCollapsed] = useState(true);
 
   const fetchMovies = useCallback(() => {
-    fetch("/api/movies?status=wishlist&sort=title")
-      .then((r) => r.json() as Promise<Movie[]>)
-      .then((data) => {
-        setMovies(data);
-        setLoading(false);
-      });
+    Promise.all([
+      fetch("/api/movies?status=wishlist&sort=title").then((r) => r.json() as Promise<Movie[]>),
+      fetch("/api/movies/stats").then((r) => r.json() as Promise<{ binders: Binder[] }>),
+    ]).then(([moviesData, statsData]) => {
+      setMovies(moviesData);
+      setBinders(statsData.binders);
+      setLoading(false);
+    });
   }, []);
 
   useEffect(() => {
@@ -150,13 +154,47 @@ export default function WishlistPage() {
   };
 
   const handleBinderSavePlaceChange = async (movieId: number, checked: boolean) => {
+    const movie = movies.find((m) => m.id === movieId);
+    const update: Record<string, unknown> = { binderSavePlace: checked };
+    if (!checked) {
+      update.binderId = null;
+      update.binderPosition = null;
+      update.binderCategory = null;
+    } else if (movie) {
+      const guess = autoAssignBinder(movie);
+      if (guess) {
+        update.binderId = guess.binderId;
+        update.binderCategory = guess.category;
+      }
+    }
     setMovies((prev) =>
-      prev.map((m) => (m.id === movieId ? { ...m, binderSavePlace: checked } : m))
+      prev.map((m) =>
+        m.id === movieId
+          ? {
+              ...m,
+              binderSavePlace: checked,
+              ...(checked
+                ? { binderId: (update.binderId as number) ?? m.binderId, binderCategory: (update.binderCategory as string) ?? m.binderCategory }
+                : { binderId: null, binderPosition: null, binderCategory: null }),
+            }
+          : m
+      )
     );
     await fetch(`/api/movies/${movieId}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ binderSavePlace: checked }),
+      body: JSON.stringify(update),
+    });
+  };
+
+  const handleBinderChange = async (movieId: number, binderId: number | null) => {
+    setMovies((prev) =>
+      prev.map((m) => (m.id === movieId ? { ...m, binderId: binderId, binderPosition: null } : m))
+    );
+    await fetch(`/api/movies/${movieId}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ binderId, binderPosition: null }),
     });
   };
 
@@ -174,7 +212,7 @@ export default function WishlistPage() {
     <div className="space-y-8">
       <div>
         <h1 className="text-2xl font-bold text-zinc-900 dark:text-zinc-100">Wishlist</h1>
-        <p className="text-sm text-zinc-500 dark:text-zinc-400 mt-1">
+        <p className="text-base text-zinc-500 dark:text-zinc-400 mt-1">
           {wishlistOnly.length} movie{wishlistOnly.length !== 1 ? "s" : ""} — drag to reorder, change category with the dropdown
         </p>
       </div>
@@ -197,7 +235,7 @@ export default function WishlistPage() {
                 <h2 className="text-lg font-semibold text-zinc-500 dark:text-zinc-400 group-hover:text-zinc-700 dark:group-hover:text-zinc-300 transition-colors">
                   {cat.label}
                 </h2>
-                <span className={cn("px-2 py-0.5 rounded-full text-xs font-medium", cat.badge)}>
+                <span className={cn("px-2.5 py-0.5 rounded-full text-sm font-medium", cat.badge)}>
                   {cat.movies.length}
                 </span>
               </button>
@@ -214,7 +252,7 @@ export default function WishlistPage() {
                   onDrop={(e) => handleDrop(e, null, cat.priority)}
                 >
                   {cat.movies.length === 0 ? (
-                    <div className="flex items-center justify-center py-6 text-sm text-zinc-400 dark:text-zinc-500">
+                    <div className="flex items-center justify-center py-6 text-base text-zinc-400 dark:text-zinc-500">
                       No movies skipped
                     </div>
                   ) : (
@@ -234,6 +272,8 @@ export default function WishlistPage() {
                           onMarkOwned={handleMarkOwned}
                           onPreferredFormatChange={handlePreferredFormatChange}
                           onBinderSavePlaceChange={handleBinderSavePlaceChange}
+                          onBinderChange={handleBinderChange}
+                          binders={binders}
                           dimmed
                         />
                       ))}
@@ -287,6 +327,8 @@ export default function WishlistPage() {
                       onMarkOwned={handleMarkOwned}
                       onPreferredFormatChange={handlePreferredFormatChange}
                           onBinderSavePlaceChange={handleBinderSavePlaceChange}
+                          onBinderChange={handleBinderChange}
+                          binders={binders}
                     />
                   ))}
                 </div>
@@ -312,6 +354,8 @@ function WishlistItem({
   onMarkOwned,
   onPreferredFormatChange,
   onBinderSavePlaceChange,
+  onBinderChange,
+  binders,
   dimmed,
 }: {
   movie: Movie;
@@ -326,6 +370,8 @@ function WishlistItem({
   onMarkOwned: (id: number) => void;
   onPreferredFormatChange: (id: number, format: string | null) => void;
   onBinderSavePlaceChange: (id: number, checked: boolean) => void;
+  onBinderChange: (id: number, binderId: number | null) => void;
+  binders: Binder[];
   dimmed?: boolean;
 }) {
   return (
@@ -344,32 +390,32 @@ function WishlistItem({
         dimmed && "opacity-60"
       )}
     >
-      <GripVertical className="w-4 h-4 text-zinc-300 dark:text-zinc-600 flex-shrink-0" />
+      <GripVertical className="w-5 h-5 text-zinc-300 dark:text-zinc-600 flex-shrink-0" />
 
-      <span className="text-xs font-bold text-zinc-400 dark:text-zinc-500 w-5 text-right tabular-nums flex-shrink-0">
+      <span className="text-sm font-bold text-zinc-400 dark:text-zinc-500 w-6 text-right tabular-nums flex-shrink-0">
         {rank}
       </span>
 
-      <Link href={`/movie/${movie.id}`} className="flex-shrink-0 w-8 h-12 rounded overflow-hidden bg-zinc-100 dark:bg-zinc-800 flex items-center justify-center">
+      <Link href={`/movie/${movie.id}`} className="flex-shrink-0 w-10 h-14 rounded overflow-hidden bg-zinc-100 dark:bg-zinc-800 flex items-center justify-center">
         {movie.posterUrl ? (
           <img src={movie.posterUrl} alt="" className="w-full h-full object-cover" />
         ) : (
-          <Film className="w-4 h-4 text-zinc-400" />
+          <Film className="w-5 h-5 text-zinc-400" />
         )}
       </Link>
 
       <Link href={`/movie/${movie.id}`} className="flex-1 min-w-0">
-        <span className="font-medium text-sm text-zinc-900 dark:text-zinc-100 group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors truncate block">
+        <span className="font-medium text-base text-zinc-900 dark:text-zinc-100 group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors truncate block">
           {movie.title}
         </span>
-        <span className="text-xs text-zinc-500 dark:text-zinc-400">
+        <span className="text-sm text-zinc-500 dark:text-zinc-400">
           {movie.year}
           {movie.director && ` · ${movie.director}`}
         </span>
       </Link>
 
       {movie.genre && (
-        <span className={cn("hidden sm:block px-2 py-0.5 rounded-full text-[10px] font-medium whitespace-nowrap", genreColors[movie.genre] || "bg-zinc-100 text-zinc-600")}>
+        <span className={cn("hidden sm:block px-2.5 py-0.5 rounded-full text-xs font-medium whitespace-nowrap", genreColors[movie.genre] || "bg-zinc-100 text-zinc-600")}>
           {movie.genre}
         </span>
       )}
@@ -386,7 +432,7 @@ function WishlistItem({
           }
         }}
         onClick={(e) => e.stopPropagation()}
-        className="w-24 px-1.5 py-1 rounded border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-[11px] font-medium focus:outline-none focus:ring-2 focus:ring-blue-500/40"
+        className="w-28 px-2 py-1.5 rounded border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-xs font-medium focus:outline-none focus:ring-2 focus:ring-blue-500/40"
       >
         {priorities.map((p) => (
           <option key={p} value={p}>
@@ -403,7 +449,7 @@ function WishlistItem({
           onPreferredFormatChange(movie.id, e.target.value || null);
         }}
         onClick={(e) => e.stopPropagation()}
-        className="hidden sm:block w-20 px-1.5 py-1 rounded border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-[11px] font-medium focus:outline-none focus:ring-2 focus:ring-blue-500/40"
+        className="hidden sm:block w-24 px-2 py-1.5 rounded border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-xs font-medium focus:outline-none focus:ring-2 focus:ring-blue-500/40"
       >
         <option value="">Format</option>
         {formats.map((f) => (
@@ -411,22 +457,35 @@ function WishlistItem({
         ))}
       </select>
 
-      <label
-        className="hidden sm:flex items-center gap-1.5 cursor-pointer"
-        title="Save place in binder"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <input
-          type="checkbox"
-          checked={!!movie.binderSavePlace}
-          onChange={(e) => {
-            e.stopPropagation();
-            onBinderSavePlaceChange(movie.id, e.target.checked);
-          }}
-          className="w-3.5 h-3.5 rounded border-zinc-300 dark:border-zinc-600 text-blue-500 focus:ring-blue-500/40"
-        />
-        <span className="text-[10px] text-zinc-400 dark:text-zinc-500 whitespace-nowrap">Binder</span>
-      </label>
+      <div className="hidden sm:flex items-center gap-1.5" onClick={(e) => e.stopPropagation()}>
+        <label className="flex items-center gap-1.5 cursor-pointer" title="Save place in binder">
+          <input
+            type="checkbox"
+            checked={!!movie.binderSavePlace}
+            onChange={(e) => {
+              e.stopPropagation();
+              onBinderSavePlaceChange(movie.id, e.target.checked);
+            }}
+            className="w-4 h-4 rounded border-zinc-300 dark:border-zinc-600 text-blue-500 focus:ring-blue-500/40"
+          />
+          <span className="text-xs text-zinc-400 dark:text-zinc-500 whitespace-nowrap">Binder</span>
+        </label>
+        {movie.binderSavePlace && (
+          <select
+            value={movie.binderId ?? ""}
+            onChange={(e) => {
+              e.stopPropagation();
+              onBinderChange(movie.id, e.target.value ? parseInt(e.target.value) : null);
+            }}
+            className="w-24 px-1.5 py-1 rounded border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-xs font-medium focus:outline-none focus:ring-2 focus:ring-blue-500/40"
+          >
+            <option value="">Pick…</option>
+            {binders.map((b) => (
+              <option key={b.id} value={b.id}>{b.name}</option>
+            ))}
+          </select>
+        )}
+      </div>
     </div>
   );
 }
