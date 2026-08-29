@@ -209,7 +209,7 @@ export default function WishlistPage() {
   const wishlistOnly = movies.filter((m) => m.wishlistPriority !== "Skip");
 
   return (
-    <div className="space-y-8">
+    <div className="max-w-7xl mx-auto space-y-8">
       <div>
         <h1 className="text-2xl font-bold text-zinc-900 dark:text-zinc-100">Wishlist</h1>
         <p className="text-base text-zinc-500 dark:text-zinc-400 mt-1">

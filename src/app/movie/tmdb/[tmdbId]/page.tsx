@@ -15,7 +15,7 @@ import {
   Package,
 } from "lucide-react";
 import Link from "next/link";
-import { cn } from "@/lib/utils";
+import { cn, libraryGenre } from "@/lib/utils";
 import { StarInput } from "@/components/StarRating";
 
 interface TmdbMovie {
@@ -93,7 +93,7 @@ export default function TmdbMovieDetail() {
         year: movie.year,
         director: movie.director,
         leadActors: movie.cast.join(", "),
-        genre: movie.genres[0] || null,
+        genre: libraryGenre(movie.genres),
         posterUrl: movie.posterUrl,
         tmdbId: movie.tmdbId,
         status: "wishlist",
@@ -117,7 +117,7 @@ export default function TmdbMovieDetail() {
         year: movie.year,
         director: movie.director,
         leadActors: movie.cast.join(", "),
-        genre: movie.genres[0] || null,
+        genre: libraryGenre(movie.genres),
         posterUrl: movie.posterUrl,
         tmdbId: movie.tmdbId,
         status: "owned",

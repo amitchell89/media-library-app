@@ -79,7 +79,7 @@ export function MovieLibrary() {
   }, []);
 
   return (
-    <div className="space-y-6">
+    <div className="max-w-7xl mx-auto space-y-6">
       <SearchBar
         value={search}
         onChange={setSearch}

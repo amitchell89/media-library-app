@@ -33,7 +33,7 @@ export default function DiscoverPage() {
   }, [query]);
 
   return (
-    <div className="space-y-6">
+    <div className="max-w-7xl mx-auto space-y-6">
       <div className="flex items-center gap-3">
         <Search className="w-6 h-6 text-blue-500" />
         <h1 className="text-2xl font-bold">Discover Movies</h1>

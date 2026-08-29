@@ -275,7 +275,7 @@ export default function BindersPage() {
 
   return (
     <div className="space-y-6">
-      <div>
+      <div className="max-w-7xl mx-auto">
         <h1 className="text-2xl font-bold text-zinc-900 dark:text-zinc-100">Binder Layout</h1>
         <p className="text-sm text-zinc-500 dark:text-zinc-400 mt-1">
           {movies.length} discs across 3 binders &middot; {BINDER_ORDER.length * BINDER_CAPACITY} total slots
@@ -283,7 +283,7 @@ export default function BindersPage() {
       </div>
 
       {/* Binder tabs */}
-      <div className="flex gap-2">
+      <div className="max-w-7xl mx-auto flex gap-2">
         {BINDER_ORDER.map((binderId, idx) => {
           const binder = binders.find((b) => b.id === binderId);
           const count = movies.filter((m) => m.binderId === binderId).length;
@@ -316,7 +316,7 @@ export default function BindersPage() {
       </div>
 
       {/* Capacity bar */}
-      <div className="flex items-center gap-3">
+      <div className="max-w-7xl mx-auto flex items-center gap-3">
         <div className="flex-1 h-2 rounded-full bg-zinc-100 dark:bg-zinc-800 overflow-hidden">
           <div
             className={cn("h-full rounded-full transition-all", colors.accentBg)}
@@ -329,14 +329,14 @@ export default function BindersPage() {
       </div>
 
       {activeCount > BINDER_CAPACITY && (
-        <p className="text-xs text-amber-600 dark:text-amber-500">
+        <p className="max-w-7xl mx-auto text-xs text-amber-600 dark:text-amber-500">
           {activeCount - BINDER_CAPACITY} disc
           {activeCount - BINDER_CAPACITY === 1 ? "" : "s"} past slot {BINDER_CAPACITY} and not
           shown — this binder is over capacity.
         </p>
       )}
 
-      <p className="text-xs text-zinc-500 dark:text-zinc-400">
+      <p className="max-w-7xl mx-auto text-xs text-zinc-500 dark:text-zinc-400">
         Drag a disc onto another slot to move it — everything in between shifts to make room.
       </p>
 
@@ -357,7 +357,7 @@ export default function BindersPage() {
               <div className={cn("h-px flex-1", colors.divider)} />
             </div>
 
-            <div className="grid gap-3 lg:grid-cols-2">
+            <div className="grid gap-3 lg:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
               {SPREADS.map((spread, i) => (
                 <BinderSpread
                   key={i}
