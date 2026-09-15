@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getCloudflareContext } from "@opennextjs/cloudflare";
+import { getDb, schema } from "@/db";
+import { inArray } from "drizzle-orm";
 
 export async function GET(request: NextRequest) {
   const query = request.nextUrl.searchParams.get("q");
@@ -32,6 +34,23 @@ export async function GET(request: NextRequest) {
     }>;
   };
 
+  const tmdbIds = data.results.map((m) => m.id);
+  const db = getDb(env.DB);
+  const existing = tmdbIds.length
+    ? await db
+        .select({
+          id: schema.movies.id,
+          status: schema.movies.status,
+          tmdbId: schema.movies.tmdbId,
+        })
+        .from(schema.movies)
+        .where(inArray(schema.movies.tmdbId, tmdbIds))
+    : [];
+
+  const byTmdbId = new Map(
+    existing.map((m) => [m.tmdbId, { id: m.id, status: m.status }])
+  );
+
   const results = data.results.map((m) => ({
     tmdbId: m.id,
     title: m.title,
@@ -41,6 +60,7 @@ export async function GET(request: NextRequest) {
       : null,
     overview: m.overview || null,
     voteAverage: m.vote_average || null,
+    inLibrary: byTmdbId.get(m.id) || null,
   }));
 
   return NextResponse.json(results);

@@ -4,9 +4,9 @@ import { cn } from "@/lib/utils";
 import { Film } from "lucide-react";
 import Link from "next/link";
 import type { Movie } from "@/db/schema";
-import { isOwned, priorityConfig } from "./MovieCard";
+import { isOwned, priorityConfig, WatchlistToggle } from "./MovieCard";
 
-export function MovieRow({ movie, onStatusChange }: { movie: Movie; onStatusChange?: (id: number, status: string) => void }) {
+export function MovieRow({ movie, onStatusChange, onWatchlist, onWatchlistToggle }: { movie: Movie; onStatusChange?: (id: number, status: string) => void; onWatchlist?: boolean; onWatchlistToggle?: (movie: Movie) => void }) {
   const owned = isOwned(movie);
 
   return (
@@ -65,6 +65,10 @@ export function MovieRow({ movie, onStatusChange }: { movie: Movie; onStatusChan
         <span className={cn("px-2 py-0.5 rounded-full text-[11px] font-medium whitespace-nowrap", priorityConfig[movie.wishlistPriority]?.color)}>
           {priorityConfig[movie.wishlistPriority]?.label}
         </span>
+      )}
+
+      {onWatchlistToggle && (
+        <WatchlistToggle active={!!onWatchlist} onToggle={() => onWatchlistToggle(movie)} />
       )}
     </div>
   );

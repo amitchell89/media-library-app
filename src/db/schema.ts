@@ -13,6 +13,7 @@ export const movies = sqliteTable("movies", {
   visuals: text("visuals"),
   sound: text("sound"),
   awards: text("awards"),
+  runtime: integer("runtime"),
   tomatometer: integer("tomatometer"),
   popcornmeter: integer("popcornmeter"),
   criterionCollection: integer("criterion_collection", { mode: "boolean" }).default(false),
@@ -52,6 +53,17 @@ export const watchLog = sqliteTable("watch_log", {
   createdAt: text("created_at").default(sql`(datetime('now'))`),
 });
 
+export const watchlist = sqliteTable("watchlist", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  movieId: integer("movie_id").references(() => movies.id),
+  tmdbId: integer("tmdb_id"),
+  title: text("title").notNull(),
+  year: integer("year"),
+  posterUrl: text("poster_url"),
+  addedBy: text("added_by").notNull(),
+  createdAt: text("created_at").default(sql`(datetime('now'))`),
+});
+
 export const requests = sqliteTable("requests", {
   id: integer("id").primaryKey({ autoIncrement: true }),
   title: text("title").notNull(),
@@ -67,4 +79,5 @@ export type Movie = typeof movies.$inferSelect;
 export type NewMovie = typeof movies.$inferInsert;
 export type Binder = typeof binders.$inferSelect;
 export type WatchLogEntry = typeof watchLog.$inferSelect;
+export type WatchlistEntry = typeof watchlist.$inferSelect;
 export type Request = typeof requests.$inferSelect;

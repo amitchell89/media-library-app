@@ -1,7 +1,7 @@
 export const SECTION_LABELS: Record<number, [string, string]> = {
-  1: ["Sci-Fi & Directors", "Fantasy & Horror"],
-  2: ["Comedy", "Family"],
-  3: ["Action", "Crime & Drama"],
+  1: ["Sci-Fi & Superheroes", "Fantasy & Horror"],
+  2: ["Comedy", "Family & Documentary"],
+  3: ["Action & Adventure", "Crime, Drama & Directors"],
 };
 
 export const FRANCHISE_PATTERNS: Array<{ pattern: RegExp; binderId: number; category: string }> = [
@@ -13,14 +13,20 @@ export const FRANCHISE_PATTERNS: Array<{ pattern: RegExp; binderId: number; cate
   { pattern: /^Back to the Future/i, binderId: 1, category: "Back to the Future" },
   { pattern: /^Star Trek/i, binderId: 1, category: "Star Trek" },
   { pattern: /Planet of the Apes/i, binderId: 1, category: "Planet of the Apes" },
-  { pattern: /^Batman|^The Dark Knight|^Joker/i, binderId: 3, category: "Batman" },
-  { pattern: /^Indiana Jones/i, binderId: 3, category: "Indiana Jones" },
+  { pattern: /^Batman|^The Dark Knight|^Joker/i, binderId: 1, category: "Batman" },
+  { pattern: /^Indiana Jones/i, binderId: 1, category: "Indiana Jones" },
   { pattern: /^Rocky|^The Expendables/i, binderId: 3, category: "Rocky" },
   { pattern: /^John Wick/i, binderId: 3, category: "John Wick" },
-  { pattern: /^Casino Royale|^Quantum of|^Skyfall|^Spectre|^No Time to Die/i, binderId: 3, category: "James Bond" },
+  {
+    pattern:
+      /^(Dr\. No|From Russia with Love|Goldfinger|Thunderball|You Only Live Twice|On Her Majesty|Diamonds Are Forever|Live and Let Die|The Man with the Golden Gun|The Spy Who Loved Me|Moonraker|For Your Eyes Only|Octopussy|A View to a Kill|The Living Daylights|Licence to Kill|GoldenEye|Tomorrow Never Dies|The World Is Not Enough|Die Another Day|Casino Royale|Quantum of Solace|Skyfall|Spectre|No Time to Die)$/i,
+    binderId: 3,
+    category: "James Bond",
+  },
   { pattern: /^Mission[:\s]+Impossible/i, binderId: 3, category: "Mission: Impossible" },
-  { pattern: /^Pirates of the Caribbean/i, binderId: 3, category: "Pirates of the Caribbean" },
-  { pattern: /^Spider-Man/i, binderId: 3, category: "Spider-Man" },
+  { pattern: /^Lethal Weapon/i, binderId: 3, category: "Lethal Weapon" },
+  { pattern: /^Pirates of the Caribbean/i, binderId: 1, category: "Pirates of the Caribbean" },
+  { pattern: /^Spider-Man/i, binderId: 1, category: "Spider-Man" },
   { pattern: /^Top Gun/i, binderId: 3, category: "Top Gun" },
   { pattern: /^(The )?Godfather/i, binderId: 3, category: "Godfather" },
   { pattern: /^Ocean'?s/i, binderId: 3, category: "Ocean's" },
@@ -28,9 +34,9 @@ export const FRANCHISE_PATTERNS: Array<{ pattern: RegExp; binderId: number; cate
 ];
 
 export const DIRECTOR_TO_BINDER: Record<string, { binderId: number; category: string }> = {
-  "Quentin Tarantino": { binderId: 1, category: "Quentin Tarantino" },
-  "Martin Scorsese": { binderId: 1, category: "Martin Scorsese" },
-  "Stanley Kubrick": { binderId: 1, category: "Stanley Kubrick" },
+  "Quentin Tarantino": { binderId: 3, category: "Quentin Tarantino" },
+  "Martin Scorsese": { binderId: 3, category: "Martin Scorsese" },
+  "Stanley Kubrick": { binderId: 3, category: "Stanley Kubrick" },
   "Christopher Nolan": { binderId: 1, category: "Christopher Nolan" },
   "Steven Spielberg": { binderId: 1, category: "Steven Spielberg" },
   "Tim Burton": { binderId: 1, category: "Tim Burton" },
@@ -48,15 +54,15 @@ export const GENRE_TO_BINDER: Record<string, { binderId: number; category: strin
   Horror: { binderId: 1, category: "Modern Horror" },
   Thriller: { binderId: 1, category: "Mindfuck" },
   Comedy: { binderId: 2, category: "2000s Comedy" },
-  Animation: { binderId: 2, category: "Disney" },
-  Family: { binderId: 2, category: "Disney" },
+  Animation: { binderId: 2, category: "Family" },
+  Family: { binderId: 2, category: "Family" },
   Action: { binderId: 3, category: "Modern Action" },
   Adventure: { binderId: 3, category: "Modern Action" },
   Crime: { binderId: 3, category: "Big Crime" },
   Drama: { binderId: 3, category: "TNT Drama" },
   War: { binderId: 3, category: "War" },
   Western: { binderId: 3, category: "Western" },
-  Documentary: { binderId: 3, category: "Specialty" },
+  Documentary: { binderId: 2, category: "Music" },
 };
 
 export function autoAssignBinder(movie: { title: string; genre?: string | null; director?: string | null }) {

@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useState, useMemo, useCallback } from "react";
+import { useEffect, useState, useMemo, useCallback, useRef } from "react";
 import { cn } from "@/lib/utils";
-import { Film } from "lucide-react";
+import { Film, GripVertical, Check } from "lucide-react";
 import Link from "next/link";
 import type { Movie, Binder } from "@/db/schema";
 import { SECTION_LABELS } from "@/lib/binder-config";
@@ -72,9 +72,12 @@ const BINDER_ORDER = [2, 1, 3];
 /** Fallback ordering used until a binder has been arranged by hand. */
 const CATEGORY_ORDER: Record<number, string[]> = {
   1: [
-    "Quentin Tarantino", "Martin Scorsese", "Stanley Kubrick", "Christopher Nolan", "Steven Spielberg", "Tim Burton",
+    "Indiana Jones",
+    "Steven Spielberg", "Christopher Nolan", "Tim Burton",
     "Star Wars", "Alien Universe", "Jurassic Park", "Planet of the Apes", "Back to the Future", "Star Trek",
     "80s & 90s Sci-Fi", "Mindfuck", "Modern Sci-Fi",
+    "Batman", "Superhero", "Spider-Man",
+    "Pirates of the Caribbean",
     "Harry Potter", "Lord of the Rings", "Fantasy",
     "Modern Horror", "Premium Horror", "Classic Horror", "Zombies", "Creature Horror", "Cult Horror",
   ],
@@ -82,16 +85,17 @@ const CATEGORY_ORDER: Record<number, string[]> = {
     "Will Ferrell", "2000s Comedy", "90s Comedy", "80s Comedy", "Ghostbusters",
     "Kevin Smith", "Christopher Guest", "Wes Anderson",
     "Georgia", "Dark Comedy", "Mindfuck", "Classic Comedy",
-    "Disney", "Other Animation",
+    "Disney", "Family", "Anime",
+    "Music", "Patriots",
   ],
   3: [
-    "Batman", "Superhero", "Spider-Man", "Indiana Jones", "Rocky", "John Wick", "James Bond",
-    "Mission: Impossible", "Pirates of the Caribbean", "Top Gun",
-    "Kung Fu", "Western", "80s & 90s Action", "Modern Action", "Nicholas Cage",
-    "Godfather", "Ocean's", "David Fincher", "Big Crime", "Financial Movie", "Cinema Classic",
-    "TNT Drama", "Paul Thomas Anderson", "Modern Drama", "Mindfuck",
-    "Patriots", "War",
-    "Specialty",
+    "Rocky", "Lethal Weapon", "John Wick", "Top Gun",
+    "Kung Fu", "80s & 90s Action", "Modern Action", "Nicholas Cage", "Western",
+    "War",
+    "Godfather", "Ocean's", "Big Crime", "Financial Movie", "Cinema Classic",
+    "Martin Scorsese", "Quentin Tarantino", "Stanley Kubrick", "David Fincher", "Paul Thomas Anderson",
+    "TNT Drama", "Modern Drama", "Mindfuck",
+    "Mission: Impossible", "James Bond",
   ],
 };
 
@@ -100,7 +104,7 @@ const FRANCHISE_CLUSTERS = new Set([
   "Back to the Future", "Star Trek", "Harry Potter", "Lord of the Rings",
   "Batman", "Indiana Jones", "Rocky", "John Wick", "James Bond", "Ghostbusters",
   "Mission: Impossible", "Pirates of the Caribbean", "Spider-Man", "Top Gun",
-  "Godfather", "Ocean's",
+  "Godfather", "Ocean's", "Lethal Weapon",
 ]);
 
 function sortMoviesInCluster(movies: Movie[], isFranchise: boolean): Movie[] {
@@ -179,13 +183,48 @@ function autoLayout(binderMovies: Movie[], binderId: number): Movie[] {
   return alignFranchises(ordered);
 }
 
-/** Hand-placed discs come first, in slot order; the rest fall back to autoLayout. */
-function orderBinder(binderMovies: Movie[], binderId: number): Movie[] {
+type BinderSlots = { slots: (Movie | undefined)[]; overflow: Movie[] };
+
+/**
+ * Lays the binder out as the physical thing it is: `binderPosition` is an
+ * absolute pocket number, so a hand-placed disc sits in that exact pocket and
+ * the gaps between discs are real empty pockets, not something to squeeze out.
+ * Discs that have never been placed by hand fill the leftover pockets in
+ * curated order, which is what a freshly arranged binder looks like.
+ */
+function orderBinder(binderMovies: Movie[], binderId: number): BinderSlots {
+  const slots: (Movie | undefined)[] = new Array(BINDER_CAPACITY).fill(undefined);
+  const overflow: Movie[] = [];
+
   const placed = binderMovies
     .filter((m) => m.binderPosition != null)
     .sort((a, b) => a.binderPosition! - b.binderPosition!);
-  const unplaced = binderMovies.filter((m) => m.binderPosition == null);
-  return [...placed, ...autoLayout(unplaced, binderId)];
+
+  for (const movie of placed) {
+    const pos = movie.binderPosition!;
+    if (pos >= 0 && pos < BINDER_CAPACITY && !slots[pos]) {
+      slots[pos] = movie;
+    } else {
+      overflow.push(movie);
+    }
+  }
+
+  let cursor = 0;
+  for (const movie of autoLayout(binderMovies.filter((m) => m.binderPosition == null), binderId)) {
+    while (cursor < BINDER_CAPACITY && slots[cursor]) cursor++;
+    if (cursor < BINDER_CAPACITY) slots[cursor] = movie;
+    else overflow.push(movie);
+  }
+
+  return { slots, overflow };
+}
+
+/** First empty pocket at or after `from`, searching in `step` direction. */
+function findGap(slots: (Movie | undefined)[], from: number, step: 1 | -1): number {
+  for (let i = from; i >= 0 && i < slots.length; i += step) {
+    if (!slots[i]) return i;
+  }
+  return -1;
 }
 
 export default function BindersPage() {
@@ -195,6 +234,10 @@ export default function BindersPage() {
   const [loading, setLoading] = useState(true);
   const [dragIndex, setDragIndex] = useState<number | null>(null);
   const [dropIndex, setDropIndex] = useState<number | null>(null);
+  const [dragPage, setDragPage] = useState<number | null>(null);
+  const [menu, setMenu] = useState<{ x: number; y: number; movie: Movie } | null>(null);
+  const [dropPage, setDropPage] = useState<number | null>(null);
+  const pointerY = useRef<number | null>(null);
 
   useEffect(() => {
     Promise.all([
@@ -212,7 +255,7 @@ export default function BindersPage() {
   }, []);
 
   const orderedByBinder = useMemo(() => {
-    const result: Record<number, Movie[]> = {};
+    const result: Record<number, BinderSlots> = {};
     for (const binderId of BINDER_ORDER) {
       result[binderId] = orderBinder(
         movies.filter((m) => m.binderId === binderId),
@@ -222,16 +265,26 @@ export default function BindersPage() {
     return result;
   }, [movies]);
 
-  const slots = useMemo(
-    () => orderedByBinder[activeBinder] || [],
+  const { slots, overflow } = useMemo(
+    () => orderedByBinder[activeBinder] || { slots: [], overflow: [] },
     [orderedByBinder, activeBinder]
   );
-  const activeCount = slots.length;
+  const activeCount = slots.filter(Boolean).length + overflow.length;
   const colors = BINDER_COLORS[activeBinder] || BINDER_COLORS[2];
 
-  /** Writes the new slot order for the active binder, optimistically. */
-  const commitOrder = useCallback((next: Movie[]) => {
-    const positions = next.map((m, i) => ({ id: m.id, position: i }));
+  /**
+   * Writes new pocket numbers for the active binder, optimistically — but
+   * only for discs whose pocket actually changed. D1 bills every UPDATE as a
+   * row write, and committing all ~190 slots per drag is what blew through
+   * the free tier's daily write limit. The first drag in a never-arranged
+   * binder still freezes every auto-placed disc (they go from NULL to a real
+   * pocket); after that a drag costs only the run that moved.
+   */
+  const commitOrder = useCallback((next: (Movie | undefined)[]) => {
+    const positions = next.flatMap((m, i) =>
+      m && m.binderPosition !== i ? [{ id: m.id, position: i }] : []
+    );
+    if (positions.length === 0) return;
     const byId = new Map(positions.map((p) => [p.id, p.position]));
 
     setMovies((prev) =>
@@ -245,24 +298,146 @@ export default function BindersPage() {
     });
   }, []);
 
+  // Browsers do not reliably scroll the page during an HTML5 drag, and this
+  // binder runs to 56 pages, so nudge the window whenever the pointer sits near
+  // the top or bottom edge. Speed ramps up the closer to the edge it gets.
+  useEffect(() => {
+    if (dragIndex == null && dragPage == null) return;
+
+    const EDGE = 130;
+    const MAX_SPEED = 26;
+    let frame = 0;
+
+    const trackPointer = (e: DragEvent) => {
+      pointerY.current = e.clientY;
+    };
+
+    const scrollStep = () => {
+      const y = pointerY.current;
+      if (y != null) {
+        const height = window.innerHeight;
+        let delta = 0;
+        if (y < EDGE) delta = -MAX_SPEED * (1 - y / EDGE);
+        else if (y > height - EDGE) delta = MAX_SPEED * (1 - (height - y) / EDGE);
+        if (delta) window.scrollBy(0, delta);
+      }
+      frame = requestAnimationFrame(scrollStep);
+    };
+
+    window.addEventListener("dragover", trackPointer);
+    frame = requestAnimationFrame(scrollStep);
+
+    return () => {
+      window.removeEventListener("dragover", trackPointer);
+      cancelAnimationFrame(frame);
+      pointerY.current = null;
+    };
+  }, [dragIndex, dragPage]);
+
+  // The context menu closes on anything that is not a click inside it. The
+  // click listener waits a tick because a ctrl-click on macOS fires both
+  // contextmenu and click, which would close the menu as it opened.
+  useEffect(() => {
+    if (!menu) return;
+    const close = () => setMenu(null);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setMenu(null);
+    };
+    const timer = setTimeout(() => window.addEventListener("click", close), 0);
+    window.addEventListener("scroll", close, true);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener("click", close);
+      window.removeEventListener("scroll", close, true);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [menu]);
+
+  /** Sends a disc to another binder; it auto-places by category once there. */
+  const moveToBinder = useCallback((movie: Movie, binderId: number) => {
+    setMenu(null);
+    if (movie.binderId === binderId) return;
+
+    setMovies((prev) =>
+      prev.map((m) =>
+        m.id === movie.id ? { ...m, binderId, binderPosition: null } : m
+      )
+    );
+    fetch(`/api/movies/${movie.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ binderId, binderPosition: null }),
+    });
+  }, []);
+
+  const openMenu = useCallback((e: React.MouseEvent, movie: Movie) => {
+    e.preventDefault();
+    setMenu({ x: e.clientX, y: e.clientY, movie });
+  }, []);
+
+  const endDrag = useCallback(() => {
+    setDragIndex(null);
+    setDropIndex(null);
+    setDragPage(null);
+    setDropPage(null);
+  }, []);
+
+  /**
+   * Moving a whole page is pulling the sleeve out and pushing it back in
+   * somewhere else: the pages in between slide along by one. Gaps inside a
+   * page travel with it, so a half-full page stays half full.
+   */
+  const handlePageDrop = useCallback(
+    (e: React.DragEvent, to: number) => {
+      e.preventDefault();
+      const from = dragPage;
+      endDrag();
+      if (from == null || to === from) return;
+
+      const pages: (Movie | undefined)[][] = [];
+      for (let i = 0; i < slots.length; i += SLOTS_PER_PAGE) {
+        pages.push(slots.slice(i, i + SLOTS_PER_PAGE));
+      }
+      const [moved] = pages.splice(from, 1);
+      pages.splice(to, 0, moved);
+      commitOrder(pages.flat());
+    },
+    [dragPage, slots, commitOrder, endDrag]
+  );
+
   const handleDrop = useCallback(
-    (e: React.DragEvent, targetIndex: number) => {
+    (e: React.DragEvent, to: number) => {
       e.preventDefault();
       const from = dragIndex;
-      setDragIndex(null);
-      setDropIndex(null);
-      if (from == null) return;
+      endDrag();
+      if (from == null || to === from) return;
 
-      // Dropping past the last disc parks it at the end of the binder.
-      const to = Math.min(targetIndex, slots.length - 1);
-      if (to === from) return;
+      const moved = slots[from];
+      if (!moved) return;
 
       const next = [...slots];
-      const [moved] = next.splice(from, 1);
-      next.splice(to, 0, moved);
+      next[from] = undefined;
+
+      if (next[to]) {
+        // The pocket is taken, so shove that run of discs along into the
+        // nearest gap — forwards if there is one, otherwise backwards. The
+        // vacated pocket counts as a gap, which makes a packed run behave
+        // exactly like the old insert-and-shift.
+        const gap = findGap(next, to, 1);
+        if (gap !== -1) {
+          for (let i = gap; i > to; i--) next[i] = next[i - 1];
+        } else {
+          const back = findGap(next, to, -1);
+          if (back === -1) return;
+          for (let i = back; i < to; i++) next[i] = next[i + 1];
+        }
+      }
+
+      next[to] = moved;
       commitOrder(next);
     },
-    [dragIndex, slots, commitOrder]
+    [dragIndex, slots, commitOrder, endDrag]
   );
 
   if (loading) {
@@ -328,22 +503,27 @@ export default function BindersPage() {
         </span>
       </div>
 
-      {activeCount > BINDER_CAPACITY && (
+      {overflow.length > 0 && (
         <p className="max-w-7xl mx-auto text-xs text-amber-600 dark:text-amber-500">
-          {activeCount - BINDER_CAPACITY} disc
-          {activeCount - BINDER_CAPACITY === 1 ? "" : "s"} past slot {BINDER_CAPACITY} and not
-          shown — this binder is over capacity.
+          {overflow.length} disc{overflow.length === 1 ? "" : "s"} past slot{" "}
+          {BINDER_CAPACITY} and not shown — this binder is over capacity.
         </p>
       )}
 
       <p className="max-w-7xl mx-auto text-xs text-zinc-500 dark:text-zinc-400">
-        Drag a disc onto another slot to move it — everything in between shifts to make room.
+        Drag a disc onto any slot to move it. Drop it on an empty slot and it stays
+        there — gaps are kept. Drop it on a taken slot and that run shifts into the
+        nearest gap to make room. Drag a page by its header to move all four discs
+        at once; the pages in between slide along. Right-click a disc to send it to
+        another binder.
       </p>
 
       {/* Sections, page by page */}
       {Array.from({ length: SECTIONS_PER_BINDER }, (_, section) => {
         const sectionStart = section * SECTION_CAPACITY;
-        const sectionCount = Math.max(0, Math.min(slots.length - sectionStart, SECTION_CAPACITY));
+        const sectionCount = slots
+          .slice(sectionStart, sectionStart + SECTION_CAPACITY)
+          .filter(Boolean).length;
         const firstPage = section * PAGES_PER_SECTION + 1;
 
         return (
@@ -366,20 +546,77 @@ export default function BindersPage() {
                   slots={slots}
                   dragIndex={dragIndex}
                   dropIndex={dropIndex}
+                  dragPage={dragPage}
+                  dropPage={dropPage}
                   colors={colors}
                   onDragStart={setDragIndex}
-                  onDragEnd={() => {
-                    setDragIndex(null);
-                    setDropIndex(null);
-                  }}
+                  onDragEnd={endDrag}
                   onDragOver={setDropIndex}
                   onDrop={handleDrop}
+                  onPageDragStart={setDragPage}
+                  onPageDragOver={setDropPage}
+                  onPageDrop={handlePageDrop}
+                  onContextMenu={openMenu}
                 />
               ))}
             </div>
           </div>
         );
       })}
+
+      {menu && (
+        <div
+          className="fixed z-50 w-64 rounded-xl border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 shadow-xl overflow-hidden"
+          style={{
+            left: Math.min(menu.x, (typeof window !== "undefined" ? window.innerWidth : 0) - 272),
+            top: Math.min(menu.y, (typeof window !== "undefined" ? window.innerHeight : 0) - 200),
+          }}
+          onClick={(e) => e.stopPropagation()}
+        >
+          <div className="px-3 py-2 border-b border-zinc-100 dark:border-zinc-800">
+            <div className="text-xs font-semibold text-zinc-900 dark:text-zinc-100 truncate">
+              {menu.movie.title}
+            </div>
+            <div className="text-[10px] text-zinc-400 dark:text-zinc-500 truncate">
+              {menu.movie.binderCategory || "No category"}
+            </div>
+          </div>
+          <div className="py-1">
+            <div className="px-3 py-1 text-[10px] font-bold uppercase tracking-widest text-zinc-400 dark:text-zinc-600">
+              Move to binder
+            </div>
+            {BINDER_ORDER.map((binderId, idx) => {
+              const binder = binders.find((b) => b.id === binderId);
+              const isCurrent = menu.movie.binderId === binderId;
+
+              return (
+                <button
+                  key={binderId}
+                  onClick={() => moveToBinder(menu.movie, binderId)}
+                  disabled={isCurrent}
+                  className={cn(
+                    "w-full flex items-center gap-2 px-3 py-2 text-left text-xs transition-colors",
+                    isCurrent
+                      ? "text-zinc-400 dark:text-zinc-600 cursor-default"
+                      : "text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800"
+                  )}
+                >
+                  <span
+                    className={cn(
+                      "w-1.5 h-1.5 rounded-full flex-shrink-0",
+                      BINDER_COLORS[binderId].accentBg
+                    )}
+                  />
+                  <span className="flex-1 min-w-0 truncate">
+                    Binder {idx + 1} — {binder?.name || binderId}
+                  </span>
+                  {isCurrent && <Check className="w-3 h-3 flex-shrink-0" />}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -387,11 +624,17 @@ export default function BindersPage() {
 type SlotHandlers = {
   dragIndex: number | null;
   dropIndex: number | null;
+  dragPage: number | null;
+  dropPage: number | null;
   colors: (typeof BINDER_COLORS)[number];
   onDragStart: (index: number) => void;
   onDragEnd: () => void;
   onDragOver: (index: number) => void;
   onDrop: (e: React.DragEvent, index: number) => void;
+  onPageDragStart: (page: number) => void;
+  onPageDragOver: (page: number) => void;
+  onPageDrop: (e: React.DragEvent, page: number) => void;
+  onContextMenu: (e: React.MouseEvent, movie: Movie) => void;
 };
 
 function BinderSpread({
@@ -399,7 +642,7 @@ function BinderSpread({
   section,
   slots,
   ...handlers
-}: { spread: Spread; section: number; slots: Movie[] } & SlotHandlers) {
+}: { spread: Spread; section: number; slots: (Movie | undefined)[] } & SlotHandlers) {
   return (
     <div className="flex flex-col md:flex-row items-stretch gap-1.5 md:gap-0 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900/50 p-1.5">
       <BinderPageSide page={spread.left} section={section} slots={slots} {...handlers} />
@@ -421,7 +664,7 @@ function BinderPageSide({
   section,
   slots,
   ...handlers
-}: { page: number | null; section: number; slots: Movie[] } & SlotHandlers) {
+}: { page: number | null; section: number; slots: (Movie | undefined)[] } & SlotHandlers) {
   if (page == null) {
     return (
       <div className="hidden md:flex flex-1 items-center justify-center rounded-lg border border-dashed border-zinc-200 dark:border-zinc-800">
@@ -432,18 +675,51 @@ function BinderPageSide({
     );
   }
 
-  const pageNumber = section * PAGES_PER_SECTION + page + 1;
+  const absolutePage = section * PAGES_PER_SECTION + page;
+  const pageNumber = absolutePage + 1;
   const startIndex = section * SECTION_CAPACITY + page * SLOTS_PER_PAGE;
   const indices = Array.from({ length: SLOTS_PER_PAGE }, (_, i) => startIndex + i);
 
   // Category labels only where a new cluster actually begins on this page.
-  const startingCategories = indices
-    .filter((i) => slots[i] && slots[i].binderCategory !== slots[i - 1]?.binderCategory)
-    .map((i) => slots[i].binderCategory || "Other");
+  // Aligning franchises can split a cluster into two runs on one page, so the
+  // same label can start twice — dedupe it rather than render it twice.
+  const startingCategories = Array.from(
+    new Set(
+      indices
+        .filter((i) => slots[i] && slots[i]!.binderCategory !== slots[i - 1]?.binderCategory)
+        .map((i) => slots[i]!.binderCategory || "Other")
+    )
+  );
+
+  const isPageDragging = handlers.dragPage === absolutePage;
+  const isPageDropTarget =
+    handlers.dropPage === absolutePage && handlers.dragPage !== absolutePage;
 
   return (
     <div className="flex-1 min-w-0 rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-1.5">
-      <div className="flex items-baseline gap-1.5 mb-1.5 min-h-4 overflow-hidden">
+      <div
+        draggable
+        onDragStart={(e) => {
+          e.dataTransfer.effectAllowed = "move";
+          handlers.onPageDragStart(absolutePage);
+        }}
+        onDragEnd={handlers.onDragEnd}
+        onDragOver={(e) => {
+          if (handlers.dragPage == null) return;
+          e.preventDefault();
+          handlers.onPageDragOver(absolutePage);
+        }}
+        onDrop={(e) => handlers.onPageDrop(e, absolutePage)}
+        title={`Page ${pageNumber} — drag to move the whole page`}
+        className={cn(
+          "group/page flex items-baseline gap-1 mb-1.5 min-h-4 overflow-hidden rounded px-1 -mx-1 cursor-grab active:cursor-grabbing transition-colors",
+          isPageDragging && "opacity-40",
+          isPageDropTarget
+            ? "bg-blue-500/20 ring-1 ring-blue-400"
+            : "hover:bg-zinc-100 dark:hover:bg-zinc-800"
+        )}
+      >
+        <GripVertical className="w-2.5 h-2.5 self-center flex-shrink-0 text-zinc-300 dark:text-zinc-700 group-hover/page:text-zinc-500" />
         <span className="text-[10px] font-bold uppercase tracking-widest text-zinc-400 dark:text-zinc-600 tabular-nums">
           Page {pageNumber}
         </span>
@@ -478,6 +754,7 @@ function MovieSlot({
   onDragEnd,
   onDragOver,
   onDrop,
+  onContextMenu,
 }: { index: number; movie: Movie | undefined } & SlotHandlers) {
   const isDragging = dragIndex === index;
   const isDropTarget = dropIndex === index && dragIndex !== index;
@@ -485,6 +762,7 @@ function MovieSlot({
 
   const dropProps = {
     onDragOver: (e: React.DragEvent) => {
+      if (dragIndex == null) return; // a whole page is in flight, not a disc
       e.preventDefault();
       onDragOver(index);
     },
@@ -518,6 +796,7 @@ function MovieSlot({
         onDragStart(index);
       }}
       onDragEnd={onDragEnd}
+      onContextMenu={(e) => onContextMenu(e, movie)}
       {...dropProps}
       className={cn(
         "group relative aspect-[2/3] rounded-lg overflow-hidden border transition-all cursor-grab active:cursor-grabbing",
@@ -529,7 +808,7 @@ function MovieSlot({
           ? "border-blue-400 ring-2 ring-blue-400/50"
           : !isWishlist && `border-zinc-200 dark:border-zinc-700 ${colors.hoverBorder}`
       )}
-      title={`Slot ${index + 1} — ${movie.title} (${movie.year})${isWishlist ? " — Wishlist (saved spot)" : ""}${movie.medium ? ` — ${movie.medium}` : ""}${movie.binderCategory ? ` — ${movie.binderCategory}` : ""}`}
+      title={`Slot ${index + 1} — ${movie.title} (${movie.year})${isWishlist ? " — Buy List (saved spot)" : ""}${movie.medium ? ` — ${movie.medium}` : ""}${movie.binderCategory ? ` — ${movie.binderCategory}` : ""}`}
     >
       <Link href={`/movie/${movie.id}`} draggable={false} className="block w-full h-full">
         {movie.posterUrl ? (

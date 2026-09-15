@@ -1,7 +1,7 @@
 "use client";
 
 import { cn } from "@/lib/utils";
-import { Film, Disc3 } from "lucide-react";
+import { Film, Disc3, Package, Heart, BookmarkPlus, BookmarkCheck } from "lucide-react";
 import Link from "next/link";
 import type { Movie } from "@/db/schema";
 
@@ -26,6 +26,27 @@ export const genreColors: Record<string, string> = {
   Western: "bg-orange-500/10 text-orange-700 dark:text-orange-400",
 };
 
+/**
+ * How a movie's library status reads outside the library itself — on Discover
+ * results and TMDB detail pages, where "owned" and "wishlist" must not blur
+ * together into a single "in your library".
+ */
+export const libraryStatusConfig: Record<
+  string,
+  { label: string; icon: React.ComponentType<{ className?: string }>; color: string }
+> = {
+  owned: {
+    label: "Owned",
+    icon: Package,
+    color: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border-emerald-500/30",
+  },
+  wishlist: {
+    label: "Buy List",
+    icon: Heart,
+    color: "bg-blue-500/15 text-blue-700 dark:text-blue-400 border-blue-500/30",
+  },
+};
+
 export const priorityConfig: Record<string, { label: string; color: string }> = {
   "Buy Next": { label: "Buy Next", color: "bg-blue-500/15 text-blue-700 dark:text-blue-400" },
   High: { label: "High", color: "bg-orange-500/15 text-orange-700 dark:text-orange-400" },
@@ -45,7 +66,49 @@ export function isWishlist(movie: Movie) {
   return movie.status === "wishlist";
 }
 
-export function MovieCard({ movie }: { movie: Movie }) {
+export function WatchlistToggle({
+  active,
+  onToggle,
+  className,
+  large,
+}: {
+  active: boolean;
+  onToggle: () => void;
+  className?: string;
+  large?: boolean;
+}) {
+  const Icon = active ? BookmarkCheck : BookmarkPlus;
+
+  return (
+    <button
+      onClick={(e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        onToggle();
+      }}
+      title={active ? "Remove from watchlist" : "Add to watchlist"}
+      className={cn(
+        "p-1.5 rounded-full transition-colors",
+        active
+          ? "text-blue-500 hover:text-blue-600"
+          : "text-zinc-300 dark:text-zinc-600 hover:text-blue-400",
+        className
+      )}
+    >
+      <Icon className={cn(large ? "w-6 h-6" : "w-4 h-4", active && "fill-blue-500/20")} />
+    </button>
+  );
+}
+
+export function MovieCard({
+  movie,
+  onWatchlist,
+  onWatchlistToggle,
+}: {
+  movie: Movie;
+  onWatchlist?: boolean;
+  onWatchlistToggle?: (movie: Movie) => void;
+}) {
   const owned = isOwned(movie);
 
   return (
@@ -57,6 +120,14 @@ export function MovieCard({ movie }: { movie: Movie }) {
           : "border-dashed border-zinc-300 dark:border-zinc-700 bg-zinc-100/60 dark:bg-zinc-900/40"
       )}
     >
+      {onWatchlistToggle && (
+        <WatchlistToggle
+          active={!!onWatchlist}
+          onToggle={() => onWatchlistToggle(movie)}
+          className="absolute top-2 right-2 z-10"
+          large
+        />
+      )}
       <Link href={`/movie/${movie.id}`} className="block p-4">
         <div className="flex gap-4">
           <div className={cn(
@@ -89,7 +160,7 @@ export function MovieCard({ movie }: { movie: Movie }) {
             <div className="flex flex-wrap gap-1.5 mt-2">
               {!owned && (
                 <span className="px-2 py-0.5 rounded-full text-xs font-medium bg-blue-500/15 text-blue-700 dark:text-blue-400">
-                  Wishlist
+                  Buy List
                 </span>
               )}
               {!owned && movie.wishlistPriority && (

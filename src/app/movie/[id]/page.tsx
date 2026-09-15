@@ -16,10 +16,15 @@ import {
   Tag,
   Clock,
   Calendar,
+  BookmarkPlus,
+  BookmarkCheck,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { StarDisplay, StarInput } from "@/components/StarRating";
 import { priorityConfig, priorities, formats } from "@/components/MovieCard";
+import { autoAssignBinder } from "@/lib/binder-config";
+import { currentWatcher } from "@/lib/watcher";
+import type { WatchlistEntry } from "@/db/schema";
 import type { Movie, Binder, WatchLogEntry } from "@/db/schema";
 
 const mediumColors: Record<string, string> = {
@@ -47,10 +52,24 @@ export default function MovieDetail() {
   const router = useRouter();
   const [movie, setMovie] = useState<(Movie & { binder: Binder | null; watches: WatchLogEntry[] }) | null>(null);
   const [tmdb, setTmdb] = useState<TmdbExtra | null>(null);
+  const [binders, setBinders] = useState<Binder[]>([]);
   const [showWatchForm, setShowWatchForm] = useState(false);
+  const [watchlistEntry, setWatchlistEntry] = useState<WatchlistEntry | null>(null);
   const [watchedBy, setWatchedBy] = useState("both");
   const [rating, setRating] = useState(0);
   const [hoverRating, setHoverRating] = useState(0);
+
+  useEffect(() => {
+    fetch(`/api/watchlist?movieId=${params.id}`)
+      .then((r) => r.json() as Promise<WatchlistEntry | null>)
+      .then(setWatchlistEntry);
+  }, [params.id]);
+
+  useEffect(() => {
+    fetch("/api/movies/stats")
+      .then((r) => r.json() as Promise<{ binders: Binder[] }>)
+      .then((data) => setBinders(data.binders));
+  }, []);
 
   useEffect(() => {
     fetch(`/api/movies/${params.id}`)
@@ -102,6 +121,44 @@ export default function MovieDetail() {
       body: JSON.stringify(fields),
     });
     setMovie({ ...movie, ...fields } as typeof movie);
+  };
+
+  const toggleWatchlist = async () => {
+    if (watchlistEntry) {
+      setWatchlistEntry(null);
+      await fetch(`/api/watchlist/${watchlistEntry.id}`, { method: "DELETE" });
+    } else {
+      const res = await fetch("/api/watchlist", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          movieId: movie.id,
+          tmdbId: movie.tmdbId,
+          title: movie.title,
+          year: movie.year,
+          posterUrl: movie.posterUrl,
+          addedBy: currentWatcher(),
+        }),
+      });
+      setWatchlistEntry((await res.json()) as WatchlistEntry);
+    }
+  };
+
+  const handleSavePlaceChange = (checked: boolean) => {
+    if (!checked) {
+      updateMovie({
+        binderSavePlace: false,
+        binderId: null,
+        binderPosition: null,
+        binderCategory: null,
+      });
+      return;
+    }
+    const guess = movie.binderId ? null : autoAssignBinder(movie);
+    updateMovie({
+      binderSavePlace: true,
+      ...(guess ? { binderId: guess.binderId, binderCategory: guess.category } : {}),
+    });
   };
 
   const formatRuntime = (mins: number) => {
@@ -249,7 +306,7 @@ export default function MovieDetail() {
                 className="w-full px-3 py-2 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-blue-500/40"
               >
                 <option value="owned">Owned</option>
-                <option value="wishlist">Wishlist</option>
+                <option value="wishlist">Buy List</option>
               </select>
             </div>
 
@@ -300,6 +357,48 @@ export default function MovieDetail() {
                     ))}
                   </select>
                 </div>
+
+                <div>
+                  <label className="block text-xs font-medium text-zinc-500 dark:text-zinc-400 uppercase tracking-wider mb-1.5">
+                    In Binder
+                  </label>
+                  <div className="flex items-center gap-2 h-[38px]">
+                    <label className="flex items-center gap-2 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={!!movie.binderSavePlace}
+                        onChange={(e) => handleSavePlaceChange(e.target.checked)}
+                        className="w-4 h-4 rounded border-zinc-300 dark:border-zinc-600 text-blue-500 focus:ring-blue-500/40"
+                      />
+                      <span className="text-sm text-zinc-600 dark:text-zinc-400">
+                        Save a spot
+                      </span>
+                    </label>
+                  </div>
+                </div>
+
+                {movie.binderSavePlace && (
+                  <div>
+                    <label className="block text-xs font-medium text-zinc-500 dark:text-zinc-400 uppercase tracking-wider mb-1.5">
+                      Which Binder
+                    </label>
+                    <select
+                      value={movie.binderId ?? ""}
+                      onChange={(e) =>
+                        updateMovie({
+                          binderId: e.target.value ? parseInt(e.target.value) : null,
+                          binderPosition: null,
+                        })
+                      }
+                      className="w-full px-3 py-2 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/40"
+                    >
+                      <option value="">Pick…</option>
+                      {binders.map((b) => (
+                        <option key={b.id} value={b.id}>{b.name}</option>
+                      ))}
+                    </select>
+                  </div>
+                )}
               </>
             )}
           </div>
@@ -370,13 +469,33 @@ export default function MovieDetail() {
         {/* Actions */}
         <div className="p-6 sm:p-8 border-t border-zinc-100 dark:border-zinc-800 space-y-4">
           {!showWatchForm ? (
-            <button
-              onClick={() => setShowWatchForm(true)}
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-blue-500 text-white font-medium hover:bg-blue-600 transition-colors"
-            >
-              <Eye className="w-4 h-4" />
-              Log Watch
-            </button>
+            <div className="flex flex-wrap items-center gap-3">
+              <button
+                onClick={() => setShowWatchForm(true)}
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-blue-500 text-white font-medium hover:bg-blue-600 transition-colors"
+              >
+                <Eye className="w-4 h-4" />
+                Log Watch
+              </button>
+              <button
+                onClick={toggleWatchlist}
+                className={cn(
+                  "inline-flex items-center gap-2 px-4 py-2 rounded-lg border font-medium transition-colors",
+                  watchlistEntry
+                    ? "border-blue-500 bg-blue-500/10 text-blue-700 dark:text-blue-400 hover:bg-blue-500/20"
+                    : "border-zinc-200 dark:border-zinc-700 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-800"
+                )}
+              >
+                {watchlistEntry ? (
+                <BookmarkCheck className="w-4 h-4" />
+              ) : (
+                <BookmarkPlus className="w-4 h-4" />
+              )}
+                {watchlistEntry
+                  ? `On watchlist (${watchlistEntry.addedBy})`
+                  : "Add to Watchlist"}
+              </button>
+            </div>
           ) : (
             <div className="p-4 rounded-xl bg-zinc-50 dark:bg-zinc-800/50 space-y-4">
               <div className="flex flex-wrap items-end gap-4">

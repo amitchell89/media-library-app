@@ -4,6 +4,7 @@ import { useState, useCallback } from "react";
 import { Search, Film, Star } from "lucide-react";
 import Link from "next/link";
 import { cn } from "@/lib/utils";
+import { libraryStatusConfig } from "@/components/MovieCard";
 
 interface TmdbResult {
   tmdbId: number;
@@ -12,6 +13,7 @@ interface TmdbResult {
   posterUrl: string | null;
   overview: string | null;
   voteAverage: number | null;
+  inLibrary: { id: number; status: string } | null;
 }
 
 export default function DiscoverPage() {
@@ -41,7 +43,7 @@ export default function DiscoverPage() {
 
       <p className="text-sm text-zinc-500 dark:text-zinc-400">
         Search any movie to see details, log a watch, or add it to your
-        wishlist.
+        buy list.
       </p>
 
       <form
@@ -110,6 +112,7 @@ export default function DiscoverPage() {
                     <p className="text-sm text-zinc-500 dark:text-zinc-400 mt-0.5">
                       {movie.year || "Unknown year"}
                     </p>
+                    <LibraryStatusTag status={movie.inLibrary?.status} />
                     {movie.voteAverage !== null && movie.voteAverage > 0 && (
                       <div className="flex items-center gap-1 mt-1.5 text-sm text-zinc-500">
                         <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
@@ -129,5 +132,23 @@ export default function DiscoverPage() {
         </div>
       )}
     </div>
+  );
+}
+
+function LibraryStatusTag({ status }: { status?: string }) {
+  const config = status ? libraryStatusConfig[status] : null;
+  if (!config) return null;
+  const Icon = config.icon;
+
+  return (
+    <span
+      className={cn(
+        "inline-flex items-center gap-1 mt-1.5 px-2 py-0.5 rounded-full text-xs font-medium border",
+        config.color
+      )}
+    >
+      <Icon className="w-3 h-3" />
+      {config.label}
+    </span>
   );
 }

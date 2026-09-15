@@ -13,10 +13,15 @@ import {
   Check,
   ExternalLink,
   Package,
+  BookmarkPlus,
+  BookmarkCheck,
 } from "lucide-react";
 import Link from "next/link";
 import { cn, libraryGenre } from "@/lib/utils";
 import { StarInput } from "@/components/StarRating";
+import { libraryStatusConfig } from "@/components/MovieCard";
+import { currentWatcher } from "@/lib/watcher";
+import type { WatchlistEntry } from "@/db/schema";
 
 interface TmdbMovie {
   tmdbId: number;
@@ -46,6 +51,13 @@ export default function TmdbMovieDetail() {
   const [watchLogged, setWatchLogged] = useState(false);
   const [addingToWishlist, setAddingToWishlist] = useState(false);
   const [addingAsOwned, setAddingAsOwned] = useState(false);
+  const [watchlistEntry, setWatchlistEntry] = useState<WatchlistEntry | null>(null);
+
+  useEffect(() => {
+    fetch(`/api/watchlist?tmdbId=${params.tmdbId}`)
+      .then((r) => r.json() as Promise<WatchlistEntry | null>)
+      .then(setWatchlistEntry);
+  }, [params.tmdbId]);
 
   useEffect(() => {
     fetch(`/api/tmdb/movie/${params.tmdbId}`)
@@ -83,6 +95,27 @@ export default function TmdbMovieDetail() {
     setWatchLogged(true);
   };
 
+  const toggleWatchlist = async () => {
+    if (watchlistEntry) {
+      setWatchlistEntry(null);
+      await fetch(`/api/watchlist/${watchlistEntry.id}`, { method: "DELETE" });
+    } else {
+      const res = await fetch("/api/watchlist", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          movieId: movie.inLibrary?.id ?? null,
+          tmdbId: movie.tmdbId,
+          title: movie.title,
+          year: movie.year,
+          posterUrl: movie.posterUrl,
+          addedBy: currentWatcher(),
+        }),
+      });
+      setWatchlistEntry((await res.json()) as WatchlistEntry);
+    }
+  };
+
   const handleAddToWishlist = async () => {
     setAddingToWishlist(true);
     const res = await fetch("/api/movies", {
@@ -96,6 +129,7 @@ export default function TmdbMovieDetail() {
         genre: libraryGenre(movie.genres),
         posterUrl: movie.posterUrl,
         tmdbId: movie.tmdbId,
+        runtime: movie.runtime,
         status: "wishlist",
         wishlistPriority: "Medium",
       }),
@@ -120,6 +154,7 @@ export default function TmdbMovieDetail() {
         genre: libraryGenre(movie.genres),
         posterUrl: movie.posterUrl,
         tmdbId: movie.tmdbId,
+        runtime: movie.runtime,
         status: "owned",
       }),
     });
@@ -207,14 +242,10 @@ export default function TmdbMovieDetail() {
               )}
 
               {movie.inLibrary && (
-                <Link
-                  href={`/movie/${movie.inLibrary.id}`}
-                  className="inline-flex items-center gap-1.5 mt-3 px-3 py-1 rounded-full text-xs font-medium bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border border-emerald-500/30 hover:bg-emerald-500/25 transition-colors"
-                >
-                  <Check className="w-3.5 h-3.5" />
-                  In your library
-                  <ExternalLink className="w-3 h-3" />
-                </Link>
+                <LibraryStatusLink
+                  id={movie.inLibrary.id}
+                  status={movie.inLibrary.status}
+                />
               )}
             </div>
           </div>
@@ -261,6 +292,24 @@ export default function TmdbMovieDetail() {
                 Watch logged
               </span>
             )}
+            <button
+              onClick={toggleWatchlist}
+              className={cn(
+                "inline-flex items-center gap-2 px-4 py-2 rounded-lg border font-medium transition-colors",
+                watchlistEntry
+                  ? "border-blue-500 bg-blue-500/10 text-blue-700 dark:text-blue-400 hover:bg-blue-500/20"
+                  : "border-zinc-200 dark:border-zinc-700 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-800"
+              )}
+            >
+              {watchlistEntry ? (
+                <BookmarkCheck className="w-4 h-4" />
+              ) : (
+                <BookmarkPlus className="w-4 h-4" />
+              )}
+              {watchlistEntry
+                ? `On watchlist (${watchlistEntry.addedBy})`
+                : "Watchlist"}
+            </button>
             {!movie.inLibrary && (
               <>
                 <button
@@ -277,7 +326,7 @@ export default function TmdbMovieDetail() {
                   className="inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-zinc-200 dark:border-zinc-700 text-zinc-700 dark:text-zinc-300 font-medium hover:bg-zinc-50 dark:hover:bg-zinc-800 transition-colors disabled:opacity-50"
                 >
                   <Plus className="w-4 h-4" />
-                  {addingToWishlist ? "Adding..." : "Wishlist"}
+                  {addingToWishlist ? "Adding..." : "Buy List"}
                 </button>
               </>
             )}
@@ -322,6 +371,26 @@ export default function TmdbMovieDetail() {
         </div>
       </div>
     </div>
+  );
+}
+
+function LibraryStatusLink({ id, status }: { id: number; status: string }) {
+  const config = libraryStatusConfig[status];
+  const Icon = config?.icon || Check;
+
+  return (
+    <Link
+      href={`/movie/${id}`}
+      className={cn(
+        "inline-flex items-center gap-1.5 mt-3 px-3 py-1 rounded-full text-xs font-medium border transition-colors hover:brightness-95 dark:hover:brightness-125",
+        config?.color ||
+          "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border-emerald-500/30"
+      )}
+    >
+      <Icon className="w-3.5 h-3.5" />
+      {config?.label || "In your library"}
+      <ExternalLink className="w-3 h-3" />
+    </Link>
   );
 }
 
