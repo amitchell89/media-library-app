@@ -1,4 +1,5 @@
 name = "mitchys-movies"
+account_id = "54292bf9b8a5fbdf82e81ea1a8f407fd" # the Personal account (moved from the Fockball account 2026-11-28)
 compatibility_date = "2025-01-01"
 compatibility_flags = ["nodejs_compat"]
 main = ".open-next/worker.js"
@@ -10,4 +11,4 @@ binding = "ASSETS"
 [[d1_databases]]
 binding = "DB"
 database_name = "reel-shelf-db"
-database_id = "1b2ec876-bc19-4836-9e94-88bba44d20b1"
+database_id = "0574c611-84d8-435a-8a45-2c69070ad665"
